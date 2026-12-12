@@ -4,7 +4,7 @@ import CoreGraphics
 import CoreText
 import Metal
 
-/// Thin Swift wrapper over libass (Homebrew 0.17.4). Renders ASS subtitle
+/// Uses the bundled libass renderer to draw ASS subtitle
 /// frames into a pre-allocated BGRA buffer that the Metal compositor uploads
 /// as a single overlay texture per video frame.
 ///

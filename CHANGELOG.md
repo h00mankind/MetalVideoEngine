@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Render generated meshes with `TriangleRasterizer` and grade color textures
+  with `FilterGraph.encodeColor`. Run `./Samples/Omens/render.sh` to export
+  the [Omens Aura sample](Samples/Omens/README.md) with sound.
 - **`cubicBezier(x1,y1,x2,y2)` easing.** Keyframe and transition `ease`
   accept a CSS-style cubic bezier next to the five named curves. `x1`/`x2`
   clamp to 0..1; `y1`/`y2` may overshoot. An unknown `ease` string now logs
@@ -42,6 +45,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   playlist segments — probes mid-animation match the full render.
 
 ### Changed
+- The Apple Silicon source build includes libass and its supporting libraries.
+  Remove any `MVE_LIBASS_PREFIX` override. The Omens sample exports stereo AAC
+  with AVFoundation. Both work without Homebrew or FFmpeg. See the
+  [third-party notices and rebuild instructions](Vendor/README.md).
 - `JobSpec.input` is now optional; exactly one of `input` / `inputs` is
   required. `[meta] sourceSecs` reports the playlist's total output
   duration (single-input jobs unchanged).

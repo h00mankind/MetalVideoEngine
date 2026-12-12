@@ -9,3 +9,6 @@ DerivedData/
 .DS_Store
 *.dSYM
 node_modules/
+
+# Default output from Samples/Omens/render.sh
+/omens-aura.mp4

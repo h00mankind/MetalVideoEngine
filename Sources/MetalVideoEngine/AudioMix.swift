@@ -169,11 +169,26 @@ public final class MuxWriter: AnyVideoSink {
     /// to avoid a race where the writer tears down audio state while
     /// the feeder closure is mid-append → SIGTRAP from AVF internals.
     private let audioDoneSem = DispatchSemaphore(value: 0)
+    // Read only after audioDoneSem has signalled.
+    private var audioError: Error?
 
-    public init(url: URL, video: VideoEncoder.Settings, audio: AudioMix.Spec,
-                log: @escaping (String) -> Void = { _ in }) throws {
-        log("[mux] init out=\(url.lastPathComponent)")
+    public convenience init(url: URL, video: VideoEncoder.Settings, audio: AudioMix.Spec,
+                            log: @escaping (String) -> Void = { _ in }) throws {
+        let mix = try AudioMix.mix(spec: audio, log: log)
         try? FileManager.default.removeItem(at: url)
+        try self.init(url: url, video: video, interleavedStereo: mix.samples,
+                      sampleRate: mix.sampleRate, bitrate: audio.bitrate, log: log)
+    }
+
+    /// Feed left/right float pairs directly to the AAC encoder.
+    package init(url: URL, video: VideoEncoder.Settings, interleavedStereo samples: [Float],
+                 sampleRate: Double, bitrate: Int, title: String? = nil,
+                 log: @escaping (String) -> Void = { _ in }) throws {
+        guard sampleRate == 44_100 || sampleRate == 48_000, bitrate > 0,
+              !samples.isEmpty, samples.count.isMultiple(of: 2), samples.allSatisfy(\.isFinite) else {
+            throw MVEError.writerFailed("MuxWriter: expected finite stereo pairs at 44.1 or 48 kHz and a positive bitrate")
+        }
+        log("[mux] init out=\(url.lastPathComponent)")
         let pbAttrs: [String: Any] = [
             String(kCVPixelBufferPixelFormatTypeKey): kCVPixelFormatType_32BGRA,
             String(kCVPixelBufferWidthKey): video.width,
@@ -196,6 +211,12 @@ public final class MuxWriter: AnyVideoSink {
         do { writer = try AVAssetWriter(outputURL: url, fileType: fileType) }
         catch { throw MVEError.writerFailed("AVAssetWriter init: \(error)") }
         writer.shouldOptimizeForNetworkUse = true
+        if let title {
+            let item = AVMutableMetadataItem()
+            item.identifier = .iTunesMetadataSongName
+            item.value = title as NSString
+            writer.metadata = [item]
+        }
 
         // -- video input. Compression dict comes from VideoEncoder's
         // shared helper so the muxed (audio + video) path encodes
@@ -211,13 +232,11 @@ public final class MuxWriter: AnyVideoSink {
         }
         writer.add(videoInput)
 
-        // -- audio: pre-mix once, then feed in chunks below.
-        let mix = try AudioMix.mix(spec: audio, log: log)
-        self.audioPCM = mix.samples
-        self.audioSampleRate = mix.sampleRate
+        self.audioPCM = samples
+        self.audioSampleRate = sampleRate
 
         var asbd = AudioStreamBasicDescription(
-            mSampleRate: mix.sampleRate,
+            mSampleRate: sampleRate,
             mFormatID: kAudioFormatLinearPCM,
             mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
             mBytesPerPacket: 8, mFramesPerPacket: 1,
@@ -239,8 +258,8 @@ public final class MuxWriter: AnyVideoSink {
         let audioSettings: [String: Any] = [
             AVFormatIDKey: kAudioFormatMPEG4AAC,
             AVNumberOfChannelsKey: 2,
-            AVSampleRateKey: mix.sampleRate,
-            AVEncoderBitRateKey: audio.bitrate,
+            AVSampleRateKey: sampleRate,
+            AVEncoderBitRateKey: bitrate,
         ]
         let audioInput = AVAssetWriterInput(mediaType: .audio, outputSettings: audioSettings)
         audioInput.expectsMediaDataInRealTime = false
@@ -298,6 +317,7 @@ public final class MuxWriter: AnyVideoSink {
                     try self.appendAudioChunk(frameOffset: nextFrameOffset, frames: frames)
                 } catch {
                     if audioFinishedBox.compareAndSet(expected: false, new: true) {
+                        self.audioError = error
                         self.audioInput.markAsFinished()
                         self.audioDoneSem.signal()
                     }
@@ -325,13 +345,16 @@ public final class MuxWriter: AnyVideoSink {
         guard allocStatus == noErr, let block = bb else {
             throw MVEError.writerFailed("MuxWriter: CMBlockBufferCreate \(allocStatus)")
         }
-        audioPCM.withUnsafeBufferPointer { ptr in
+        let copied = audioPCM.withUnsafeBufferPointer { ptr in
             let src = UnsafeRawPointer(ptr.baseAddress!).advanced(
                 by: frameOffset * 2 * MemoryLayout<Float>.size
             )
-            _ = CMBlockBufferReplaceDataBytes(
+            return CMBlockBufferReplaceDataBytes(
                 with: src, blockBuffer: block, offsetIntoDestination: 0, dataLength: byteLen
             )
+        }
+        guard copied == noErr else {
+            throw MVEError.writerFailed("MuxWriter: CMBlockBufferReplaceDataBytes \(copied)")
         }
         let timescale: CMTimeScale = CMTimeScale(audioSampleRate)
         var sample: CMSampleBuffer?
@@ -374,10 +397,17 @@ public final class MuxWriter: AnyVideoSink {
 
     public func append(buffer: CVPixelBuffer, pts: CMTime) throws {
         while !videoInput.isReadyForMoreMediaData {
+            try checkWriting()
             Thread.sleep(forTimeInterval: 0.001)
         }
         if !videoAdaptor.append(buffer, withPresentationTime: pts) {
             throw MVEError.writerFailed("MuxWriter: video append failed, err=\(writer.error?.localizedDescription ?? "nil")")
+        }
+    }
+
+    private func checkWriting() throws {
+        guard writer.status == .writing else {
+            throw MVEError.writerFailed(writer.error?.localizedDescription ?? "Writer stopped")
         }
     }
 
@@ -391,8 +421,15 @@ public final class MuxWriter: AnyVideoSink {
         // finishWriting: AVAssetWriter's finalisation tears down the
         // input state, and a feeder closure still mid-append against
         // that state will trap inside AVFoundation (SIGTRAP / exit 133).
+        try checkWriting()
         videoInput.markAsFinished()
-        audioDoneSem.wait()
+        while audioDoneSem.wait(timeout: .now() + .milliseconds(100)) == .timedOut {
+            try checkWriting()
+        }
+        if let audioError {
+            writer.cancelWriting()
+            throw audioError
+        }
         writer.finishWriting { [weak self] in self?.semaphore.signal() }
         semaphore.wait()
         if writer.status == .failed {

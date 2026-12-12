@@ -30,6 +30,7 @@ the same bytes.
 
 This is NOT a Resolve replacement. It targets a specific render workload:
 
+- generated 3D scenes with depth, shadows and optional color grading in Swift
 - single video input, or a playlist of clips joined by transitions
   (cut, crossfade, dip-to-black, wipe, slide)
 - scale + letterbox to a target resolution (e.g. 1080×1920, 720×1280)
@@ -57,11 +58,34 @@ user-supplied transition shaders.
 
 - macOS 14+, **Apple Silicon only** (arm64).
 - Swift 5.10 / Xcode 15.3+.
-- `libass` (Homebrew: `brew install libass`).
-- `pkg-config` (Homebrew: `brew install pkg-config`) so SwiftPM can
-  resolve libass's headers and link path.
+
+The checkout includes [libass and its supporting libraries](Vendor/README.md).
+SwiftPM builds the engine and sample offline. They require no separate
+Homebrew packages, subtitle libraries or FFmpeg installation. Supply any
+custom fonts your captions use. Only the optional comparison scripts need
+Python and FFmpeg.
+
+## Render a 3D film
+
+On an Apple Silicon Mac with Xcode, run these commands from the checkout.
+
+```sh
+./Samples/Omens/render.sh
+open omens-aura.mp4
+```
+
+The first run builds the renderer. The result is a four-second 1080p movie
+with stereo sound. The sample includes the C++ scene, score and Metal shaders.
+Pass a new output path to render another copy.
+
+See [Omens Aura](Samples/Omens/README.md) to edit a shot, render a silent
+preview or [use your own triangles](Samples/Omens/README.md#use-your-own-triangles).
 
 ## Install
+
+Use the source build below for bundled subtitles and 3D rendering. The
+published version 0.1.4 predates these changes. To use the checkout with
+the Node bridge, set `MVE_BIN` to the absolute path of your built `mve`.
 
 ### As an npm package (Node consumers)
 
@@ -89,7 +113,7 @@ band) with `MVE_SKIP_DOWNLOAD=1`. Override the resolved binary path with
 ### As a SwiftPM dependency
 
 ```swift
-.package(url: "https://github.com/h00mankind/MetalVideoEngine.git", from: "0.1.4")
+.package(url: "https://github.com/h00mankind/MetalVideoEngine.git", branch: "main")
 ```
 
 ```swift
@@ -105,12 +129,9 @@ swift build -c release
 ./.build/release/mve render --in src.mp4 --out out.mp4 --preset 1080p
 ```
 
-If libass is installed somewhere `pkg-config` can't find (CI cache,
-vendored build), point the build at it:
-
-```sh
-MVE_LIBASS_PREFIX=/opt/my-libass swift build -c release
-```
+The `mve` executable runs on its own. You can copy it to another Apple
+Silicon Mac with macOS 14 or later. See the [distribution notes](Vendor/README.md)
+when sharing binaries. The build no longer uses `MVE_LIBASS_PREFIX`.
 
 ## Usage
 
@@ -276,10 +297,11 @@ needed. That mode is useful as a local smoke test. The default fixture is
     `Fonts.swift`, `Job.swift`        — feature modules
   - `Encoder.swift`, `AudioMix.swift` — VT encode + audio mux
 - `Sources/mve/main.swift`            — CLI entry point
-- `Sources/CLibass/`                  — libass module shim
+- `Vendor/CLibass.xcframework/` holds the static subtitle renderer.
 - `bridge/mve.mjs`, `bridge/mve.d.ts` — Node wrapper around the CLI
 - `bench.sh`                          — benchmark + parity harness
 
 ## License
 
-MIT — see [LICENSE](./LICENSE). Depends on libass (ISC).
+The engine uses the [MIT license](LICENSE). The [bundled libraries](Vendor/README.md)
+have separate licenses. This software is based in part on the work of the FreeType Team.

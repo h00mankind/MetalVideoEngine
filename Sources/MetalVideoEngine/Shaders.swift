@@ -101,6 +101,17 @@ public enum Shaders {
         return mix(rgb, graded, mix_amt);
     }
 
+    kernel void grade_color(texture2d<float, access::read> src [[texture(0)]],
+                            texture2d<float, access::write> dst [[texture(1)]],
+                            texture3d<float> lut [[texture(2)]],
+                            constant GradeParams& grade [[buffer(0)]],
+                            uint2 xy [[thread_position_in_grid]]) {
+        constexpr sampler lutSampler(coord::normalized, address::clamp_to_edge, filter::linear);
+        float4 color = src.read(xy);
+        float3 rgb = applyLUT(applyGrade(color.rgb, grade), lut, lutSampler, grade.lutMix);
+        dst.write(float4(rgb, color.a), xy);
+    }
+
     // ============================================================
     //  Bypass — geometry + noise + grain + edge-blur
     // ============================================================

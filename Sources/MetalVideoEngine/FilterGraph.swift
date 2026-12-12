@@ -78,6 +78,7 @@ public final class FilterGraph {
     }
 
     let ctx: MetalContext
+    private let colorPipeline: MTLComputePipelineState
     let mainPipeline: MTLComputePipelineState
     let overlayPipeline: MTLComputePipelineState
     let transitionPipeline: MTLComputePipelineState
@@ -85,6 +86,10 @@ public final class FilterGraph {
 
     public init(ctx: MetalContext, lutSize: Int = 33) throws {
         self.ctx = ctx
+        guard let color = ctx.library.makeFunction(name: "grade_color") else {
+            throw MVEError.missingFunction("grade_color")
+        }
+        colorPipeline = try ctx.device.makeComputePipelineState(function: color)
         guard let fn = ctx.library.makeFunction(name: "scale_grade_lut") else {
             throw MVEError.missingFunction("scale_grade_lut")
         }
@@ -180,6 +185,26 @@ public final class FilterGraph {
         let grid = MTLSize(width: dst.width, height: dst.height, depth: 1)
         cmd.dispatchThreads(grid, threadsPerThreadgroup: tg)
         cmd.endEncoding()
+    }
+
+    /// Grade a generated RGB texture without passing through video YCbCr.
+    /// With no grade, render directly into the encoder texture and omit this pass.
+    public func encodeColor(in commands: MTLCommandBuffer, src: MTLTexture, dst: MTLTexture,
+                            grade: GradeParams, lut: MTLTexture? = nil) throws {
+        guard src !== dst, src.width == dst.width, src.height == dst.height,
+              let encoder = commands.makeComputeCommandEncoder() else {
+            throw MVEError.pipelineStateFailed("Color grade requires separate equal-size textures")
+        }
+        encoder.label = "grade_color"
+        encoder.setComputePipelineState(colorPipeline)
+        encoder.setTexture(src, index: 0)
+        encoder.setTexture(dst, index: 1)
+        encoder.setTexture(lut ?? identityLUT, index: 2)
+        var params = grade
+        encoder.setBytes(&params, length: MemoryLayout<GradeParams>.stride, index: 0)
+        encoder.dispatchThreads(MTLSize(width: dst.width, height: dst.height, depth: 1),
+                                threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
+        encoder.endEncoding()
     }
 
     /// Composite an overlay (logo, text raster, subtitle cue) onto an
