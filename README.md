@@ -58,6 +58,7 @@ user-supplied transition shaders.
 
 - macOS 14+, **Apple Silicon only** (arm64).
 - Swift 5.10 / Xcode 15.3+.
+
 The checkout includes [libass and its supporting libraries](Vendor/README.md).
 SwiftPM builds the engine and sample offline. They require no separate
 Homebrew packages, subtitle libraries or FFmpeg installation. Supply any

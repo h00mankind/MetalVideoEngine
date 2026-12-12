@@ -22,7 +22,7 @@ swift package clean
 swift test -c release
 ```
 
-The [build script](../scripts/rebuild-subtitles.sh) pins each source release by SHA-256. It uses the included [FriBidi source](fribidi-1.0.18.tar.xz) and downloads the other four archives. It builds the FriBidi library only. It hides the supporting libraries' symbols so other packages can link their own copies.
+The [build script](https://github.com/h00mankind/MetalVideoEngine/blob/main/scripts/rebuild-subtitles.sh) pins each source release by SHA-256. It uses the included [FriBidi source](fribidi-1.0.18.tar.xz) and downloads the other four archives. It builds the FriBidi library without its command-line tools. It hides the supporting libraries' symbols so other packages can link their own copies.
 
 To modify FriBidi and relink the engine, extract the source, edit it and specify that directory for the rebuild.
 

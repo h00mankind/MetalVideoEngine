@@ -13,7 +13,9 @@ The script builds the release target and writes 96 frames at 1920 × 1080 and 24
 
 You can also run `swift run -c release omens-gpu movie.mp4` from the checkout. To run the built sample elsewhere, keep `MetalVideoEngine_omens-gpu.bundle` beside `omens-gpu`.
 
-To save another copy, pass a new path such as `./Samples/Omens/render.sh ~/Movies/omens.mp4`. The script leaves existing files intact. Run `./Samples/Omens/render.sh --help` for usage.
+To save another copy, pass a new path such as `./Samples/Omens/render.sh ~/Movies/omens.mp4`. Choose an existing folder you can write to. The script leaves existing files intact. Run `./Samples/Omens/render.sh --help` for usage.
+
+The renderer uses a hidden `.omens.<UUID>` folder beside the output file. If a render stops unexpectedly, it can leave this folder behind. Check that the render has stopped before removing its temporary folder.
 
 ## Preview a shot
 
