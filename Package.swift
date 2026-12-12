@@ -62,10 +62,19 @@ let package = Package(
             path: "Sources/mve",
             linkerSettings: libassLinkerFlags()
         ),
+        .target(name: "OmensScene", path: "Samples/Omens/Scene"),
+        .executableTarget(
+            name: "omens-gpu",
+            dependencies: ["MetalVideoEngine", "OmensScene"],
+            path: "Samples/Omens/Renderer",
+            resources: [.copy("Shaders")],
+            linkerSettings: libassLinkerFlags()
+        ),
         .testTarget(
             name: "MetalVideoEngineTests",
             dependencies: ["MetalVideoEngine"],
             path: "Tests/MetalVideoEngineTests"
         ),
-    ]
+    ],
+    cxxLanguageStandard: .cxx20
 )
