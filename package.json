@@ -16,6 +16,9 @@
     "bridge/mve.d.ts",
     "scripts/postinstall.mjs",
     "LICENSE",
+    "Vendor/README.md",
+    "Vendor/Licenses",
+    "Vendor/fribidi-1.0.18.tar.xz",
     "README.md",
     "CHANGELOG.md"
   ],
