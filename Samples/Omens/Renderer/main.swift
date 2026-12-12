@@ -6,14 +6,25 @@ import OmensScene
 import QuartzCore
 
 let usage = """
-    Usage: omens-gpu WIDTH START COUNT NEW.mp4|-|--probe
+    Usage: omens-gpu NEW.mp4
+           omens-gpu WIDTH START COUNT NEW.mp4|-|--probe
            omens-gpu --sound
 
-    Render a silent 16:9 clip at 24 fps. Use a width from 64 to 4096 in steps of 32.
+    Use NEW.mp4 alone to render all 96 frames at 1920x1080 and 24 fps with stereo sound.
+    Use WIDTH START COUNT for a silent 16:9 clip. Choose a width from 64 to 4096 in steps of 32.
     START is the first frame (0 to 95). COUNT must fit in the 96-frame film.
     Use - to skip encoding or --probe with COUNT 1 to write BGRA pixels to stdout.
     --sound writes the full stereo score to stdout as 48 kHz interleaved float32 (f32le).
     """
+
+func score() throws -> [Float] {
+    let sampleCount = 96 * 48_000 / 24 * 2
+    var samples = [Float](repeating: 0, count: sampleCount)
+    guard makeScore(&samples, Int32(sampleCount)) != 0 else {
+        throw MVEError.writerFailed("Unexpected score length")
+    }
+    return samples
+}
 
 func run() throws {
     let args = CommandLine.arguments
@@ -23,7 +34,10 @@ func run() throws {
             print(usage)
             return
         case "--sound":
-            guard writeScore() != 0 else { throw MVEError.writerFailed("Cannot write score to stdout") }
+            try FileHandle.standardOutput.write(contentsOf: score().withUnsafeBytes { Data($0) })
+            return
+        case let output where output.hasSuffix(".mp4"):
+            try exportFilm(width: 1920, start: 0, count: 96, to: URL(fileURLWithPath: output), withSound: true)
             return
         default:
             break
@@ -36,14 +50,40 @@ func run() throws {
           args[4].hasSuffix(".mp4") else {
         throw MVEError.writerFailed(usage)
     }
-    if args[4].hasSuffix(".mp4"), FileManager.default.fileExists(atPath: args[4]) {
-        throw MVEError.writerFailed("Output already exists: \(args[4])")
+    if args[4].hasSuffix(".mp4") {
+        try exportFilm(width: width, start: start, count: count, to: URL(fileURLWithPath: args[4]), withSound: false)
+    } else {
+        try render(width: width, start: start, count: count, output: args[4], withSound: false)
     }
+}
+
+func requireNewFile(_ path: String) throws {
+    if FileManager.default.fileExists(atPath: path) ||
+       (try? FileManager.default.destinationOfSymbolicLink(atPath: path)) != nil {
+        throw MVEError.writerFailed("Output already exists: \(path)")
+    }
+}
+
+func exportFilm(width: Int, start: Int, count: Int, to output: URL, withSound: Bool) throws {
+    try requireNewFile(output.path)
+    // Keep the writer's scratch files together and publish only the completed movie.
+    let folder = output.deletingLastPathComponent().appendingPathComponent(".omens.\(UUID())")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let movie = folder.appendingPathComponent("film.mp4")
+    try render(width: width, start: start, count: count, output: movie.path, withSound: withSound)
+    // Another process could have created the output while we rendered.
+    guard renamex_np(movie.path, output.path, UInt32(RENAME_EXCL)) == 0 else {
+        throw MVEError.writerFailed("Cannot publish \(output.path): \(String(cString: strerror(errno)))")
+    }
+}
+
+func render(width: Int, start: Int, count: Int, output: String, withSound: Bool) throws {
     let begin = CACurrentMediaTime()
     let height = width * 9 / 16
     let ctx = try MetalContext()
     let renderer = try Renderer(ctx: ctx, width: width, height: height)
-    if args[4] == "--probe", count == 1 {
+    if output == "--probe" {
         let desc = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
         desc.storageMode = .shared
@@ -62,9 +102,9 @@ func run() throws {
         return
     }
     let ready = CACurrentMediaTime()
-    let encoder: VideoEncoder?
+    let encoder: (any AnyVideoSink)?
     let scratch: MTLTexture?
-    if args[4] == "-" {
+    if output == "-" {
         let desc = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
         desc.storageMode = .private
@@ -73,8 +113,15 @@ func run() throws {
         encoder = nil
     } else {
         scratch = nil
-        encoder = try VideoEncoder(url: URL(fileURLWithPath: args[4]), settings: .init(
-            width: width, height: height, bitrate: max(4_000_000, width * height * 24), frameRate: 24))
+        let url = URL(fileURLWithPath: output)
+        let settings = VideoEncoder.Settings(
+            width: width, height: height, bitrate: max(4_000_000, width * height * 24), frameRate: 24)
+        if withSound {
+            encoder = try MuxWriter(url: url, video: settings, interleavedStereo: score(),
+                                    sampleRate: 48_000, bitrate: 224_000, title: "Three Omens - Aura")
+        } else {
+            encoder = try VideoEncoder(url: url, settings: settings)
+        }
     }
     for i in 0..<count {
         try autoreleasepool {

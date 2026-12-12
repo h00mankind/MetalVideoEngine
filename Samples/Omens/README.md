@@ -5,18 +5,19 @@ Start in a MetalVideoEngine checkout on an Apple Silicon Mac. Use macOS 14 or la
 ## Make the film
 
 ```sh
-brew install libass pkg-config ffmpeg
 ./Samples/Omens/render.sh
 open omens-aura.mp4
 ```
 
-The script builds the release target and writes 96 frames at 1920 × 1080 and 24 frames per second. Metal writes directly to the H.264 encoder buffers. FFmpeg adds the original stereo score without encoding the video again.
+The script builds the release target and writes 96 frames at 1920 × 1080 and 24 frames per second. Metal writes directly to the H.264 encoder buffers. Apple’s media frameworks encode the original stereo score as AAC in the same file. The film needs no extra software or downloads.
+
+You can also run `swift run -c release omens-gpu movie.mp4` from the checkout. To run the built sample elsewhere, keep `MetalVideoEngine_omens-gpu.bundle` beside `omens-gpu`.
 
 To save another copy, pass a new path such as `./Samples/Omens/render.sh ~/Movies/omens.mp4`. The script leaves existing files intact. Run `./Samples/Omens/render.sh --help` for usage.
 
 ## Preview a shot
 
-To try a change without sound or FFmpeg, render the flash and the return to the wide shot.
+To try a change without sound, render the flash and the return to the wide shot.
 
 ```sh
 swift run -c release omens-gpu 1280 68 18 .build/flash.mp4
@@ -91,7 +92,7 @@ bash "$OMENS_SOURCE/render.sh" "$PWD/.build/cpu-fallback.mp4"
 
 The benchmark uses frames 68 through 85 at 1920 by 1080. It excludes builds and warms up each combination of renderer and output. Six pairs follow. Each renderer runs first three times. Process wall time includes startup, scene generation, renderer setup and completion. Metal reports GPU execution and CPU scene preparation separately in `runs.jsonl`. The renderer prepares the three panels in parallel. It queues up to two frames. It waits for the oldest frame before it reuses mesh buffers or passes the image to the encoder. It drains the queue before it reports wall time. CPU and GPU times overlap.
 
-The CPU path uses the same six adjacent chunks as the original CPU script. Render-only discards RGB24 on the CPU and waits for the final texture on the GPU. Export includes score synthesis, encoding and muxing. The CPU path stages RGB files and uses libx264 CRF 15 fast. The GPU path passes Metal buffers to VideoEncoder for H.264 at 49.77 Mb/s at 1080p. FFmpeg copies that video and encodes the same AAC track at 224 kb/s. Each export is decoded outside the timer. Use the render-only result to compare rendering speed.
+The CPU path uses the same six adjacent chunks as the original CPU script. Render-only discards RGB24 on the CPU and waits for the final texture on the GPU. Export includes score synthesis, encoding and muxing. The CPU path stages RGB files and uses libx264 CRF 15 fast. The GPU path passes Metal buffers to VideoEncoder for H.264 at 49.77 Mb/s at 1080p. For this comparison only, FFmpeg copies that video and encodes the same AAC track at 224 kb/s on both paths. The standalone sample uses Apple’s AAC encoder, so its compressed audio bytes differ. Each export is decoded outside the timer. Use the render-only result to compare rendering speed.
 
 `summary.json` gives the medians, ranges, frames per second and ratios. `metadata.json` records the machine and binary hashes. `runs.jsonl` records every command and output check. The full-film check compares ten uncompressed frame pairs, repeats each GPU probe, and compares all 95 successive changes in downscaled luma against a one-frame timing error.
 

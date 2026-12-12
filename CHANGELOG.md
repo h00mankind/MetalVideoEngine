@@ -45,6 +45,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   playlist segments — probes mid-animation match the full render.
 
 ### Changed
+- The Apple Silicon source build includes libass and its supporting libraries.
+  Remove any `MVE_LIBASS_PREFIX` override. The Omens sample exports stereo AAC
+  with AVFoundation. Both work without Homebrew or FFmpeg. See the
+  [third-party notices and rebuild instructions](Vendor/README.md).
 - `JobSpec.input` is now optional; exactly one of `input` / `inputs` is
   required. `[meta] sourceSecs` reports the playlist's total output
   duration (single-input jobs unchanged).

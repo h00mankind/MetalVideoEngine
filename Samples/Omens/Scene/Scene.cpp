@@ -1,5 +1,4 @@
 #include "Geometry.hpp"
-#include <cstdio>
 #include <new>
 
 static_assert(sizeof(Vertex) == 48 && sizeof(Face) == 16);
@@ -432,9 +431,9 @@ Scene makeScene(Stage *storage, int w, int height, int sz, int fi, int k) {
     return scene;
 }
 
-int writeScore(void) {
+int makeScore(float *track, int sampleCount) {
     constexpr int rate = 48000, samples = endAt * rate / 24;
-    vector<float> track(samples * 2);
+    if (!track || sampleCount != samples * 2) return 0;
     float rumble = 0, air = 0;
     for (int i = 0; i < samples; i++) {
         float f = i * 24.f / rate, t = f / 24.f;
@@ -466,5 +465,5 @@ int writeScore(void) {
             track[2 * i + channel] = .86f * tanhf(v) * pulse(0, 3, 89, endAt, f);
         }
     }
-    return fwrite(track.data(), sizeof(float), track.size(), stdout) == track.size() && fflush(stdout) == 0;
+    return 1;
 }

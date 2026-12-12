@@ -34,8 +34,8 @@ void destroyStage(Stage *stage);
 // Scene data belongs to the stage until its next build or destruction.
 Scene makeScene(Stage *stage, int width, int height, int shadowSize, int frame, int panel);
 
-// Write the interleaved stereo score to stdout at 48 kHz. Return zero on failure.
-int writeScore(void);
+// Fill the 48 kHz interleaved stereo score. Return zero if the sample count is wrong.
+int makeScore(float *track, int sampleCount);
 
 #ifdef __cplusplus
 }
