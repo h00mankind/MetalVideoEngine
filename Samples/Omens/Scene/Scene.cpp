@@ -1,11 +1,12 @@
 #include "Geometry.hpp"
+#include <cstdio>
 #include <new>
 
 static_assert(sizeof(Vertex) == 48 && sizeof(Face) == 16);
 static_assert(sizeof(Panel) == 208 && sizeof(Spark) == 32);
 
 namespace {
-constexpr int macroAt = 41, strikeAt = 73;
+constexpr int divideAt = 13, macroAt = 41, strikeAt = 73, endAt = 96;
 const V paper = rgb(0xfff9ed), ink = rgb(0x090813), gold = rgb(0xedaa4a);
 struct Actor {
     V dye, skin, hair;
@@ -333,7 +334,8 @@ Scene makeScene(Stage *storage, int w, int height, int sz, int fi, int k) {
     stage.sparks.clear();
     float f = fi;
     bool macro = fi >= macroAt && fi < strikeAt, last = fi >= strikeAt;
-    float reveal = s(0, 13, f), push = s(13, 41, f), zoom = s(41, 73, f), release = s(73, 95, f);
+    float reveal = s(0, divideAt, f), push = s(divideAt, macroAt, f);
+    float zoom = s(macroAt, strikeAt, f), release = s(strikeAt, endAt - 1, f);
     float force = macro ? .23f + .77f * zoom : last ? .75f - .32f * release : .20f * push;
     float flash = pulse(68, 73, 73, 76, f);
     Actor g = cast[k];
@@ -428,4 +430,41 @@ Scene makeScene(Stage *storage, int w, int height, int sz, int fi, int k) {
     for (auto m : {PANE, BRIGHT, LAMP, SKY, INK, SPECK, HATCH})
         scene.nonCasters |= 1u << m;
     return scene;
+}
+
+int writeScore(void) {
+    constexpr int rate = 48000, samples = endAt * rate / 24;
+    vector<float> track(samples * 2);
+    float rumble = 0, air = 0;
+    for (int i = 0; i < samples; i++) {
+        float f = i * 24.f / rate, t = f / 24.f;
+        float white = bipolar(i + 110271);
+        rumble += .024f * (white - rumble);
+        air += .38f * (white - air);
+        float swell = pulse(0, 12, 12, 16, f) + pulse(17, 39, 40, 43, f) * .8f +
+                      pulse(42, 71, 71, 73, f) * 1.4f;
+        float bass = (.08f + .13f * swell) * sinf(tau * (43 * t + 1.01f * t * t));
+        float body = swell * (.42f * rumble + .058f * air) + bass;
+        for (int channel = 0; channel < 2; channel++) {
+            float v = body;
+            for (int j = 0; j < 3; j++) {
+                float age = (f - (j == 0 ? divideAt : j == 1 ? macroAt : strikeAt)) / 24;
+                if (age < 0) continue;
+                float gain = j == 2 ? 1.23f : j == 0 ? .79f : .55f;
+                float pitch = j == 2 ? 39 : j == 1 ? 91 : 61;
+                v += gain * (.62f * expf(-6 * age) * sinf(tau * (pitch * age + 2.88f * (1 - expf(-49 * age)))) +
+                             .39f * white * expf(-88 * age) + .47f * air * expf(-12 * age) +
+                             .95f * rumble * expf(-5 * age));
+                for (float ratio : {1.f, 1.51f, 2.11f, 3.78f}) {
+                    float hz = (j == 2 ? 291 : j == 1 ? 580 : 387) * ratio + channel * 2;
+                    // Match the original -O3 build even when SwiftPM optimizes for size.
+                    v = fmaf(gain * .056f * sinf(tau * hz * age), expf(-age * ratio * 2.8f), v);
+                }
+            }
+            float whine = pulse(42, 69, 70, 72, f);
+            v += .055f * whine * sinf(tau * ((210 + 3 * channel) * t + 46 * t * t * t));
+            track[2 * i + channel] = .86f * tanhf(v) * pulse(0, 3, 89, endAt, f);
+        }
+    }
+    return fwrite(track.data(), sizeof(float), track.size(), stdout) == track.size() && fflush(stdout) == 0;
 }

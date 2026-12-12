@@ -30,6 +30,7 @@ the same bytes.
 
 This is NOT a Resolve replacement. It targets a specific render workload:
 
+- generated 3D scenes with depth, shadows and optional color grading in Swift
 - single video input, or a playlist of clips joined by transitions
   (cut, crossfade, dip-to-black, wipe, slide)
 - scale + letterbox to a target resolution (e.g. 1080×1920, 720×1280)
@@ -60,6 +61,23 @@ user-supplied transition shaders.
 - `libass` (Homebrew: `brew install libass`).
 - `pkg-config` (Homebrew: `brew install pkg-config`) so SwiftPM can
   resolve libass's headers and link path.
+
+## Render a 3D film
+
+On an Apple Silicon Mac with Xcode, run these commands from the checkout.
+
+```sh
+brew install libass pkg-config ffmpeg
+./Samples/Omens/render.sh
+open omens-aura.mp4
+```
+
+The first run builds the renderer. The result is a four-second 1080p movie
+with stereo sound. The sample includes the C++ scene, score and Metal shaders.
+Pass a new output path to render another copy.
+
+See [Omens Aura](Samples/Omens/README.md) to edit a shot, render a silent
+preview without FFmpeg or [use your own triangles](Samples/Omens/README.md#use-your-own-triangles).
 
 ## Install
 

@@ -2,16 +2,39 @@ import CoreMedia
 import Foundation
 import Metal
 import MetalVideoEngine
+import OmensScene
 import QuartzCore
+
+let usage = """
+    Usage: omens-gpu WIDTH START COUNT NEW.mp4|-|--probe
+           omens-gpu --sound
+
+    Render a silent 16:9 clip at 24 fps. Use a width from 64 to 4096 in steps of 32.
+    START is the first frame (0 to 95). COUNT must fit in the 96-frame film.
+    Use - to skip encoding or --probe with COUNT 1 to write BGRA pixels to stdout.
+    --sound writes the full stereo score to stdout as 48 kHz interleaved float32 (f32le).
+    """
 
 func run() throws {
     let args = CommandLine.arguments
+    if args.count == 2 {
+        switch args[1] {
+        case "--help", "-h":
+            print(usage)
+            return
+        case "--sound":
+            guard writeScore() != 0 else { throw MVEError.writerFailed("Cannot write score to stdout") }
+            return
+        default:
+            break
+        }
+    }
     guard args.count == 5, let width = Int(args[1]), (64...4096).contains(width), width % 32 == 0,
           let start = Int(args[2]), (0..<96).contains(start),
           let count = Int(args[3]), count > 0, count <= 96 - start,
           args[4] == "-" || (args[4] == "--probe" && count == 1) ||
           (args[4].hasSuffix(".mp4") && !FileManager.default.fileExists(atPath: args[4])) else {
-        throw MVEError.writerFailed("Usage: omens-gpu WIDTH START COUNT NEW.mp4|-|--probe")
+        throw MVEError.writerFailed(usage)
     }
     let begin = CACurrentMediaTime()
     let height = width * 9 / 16

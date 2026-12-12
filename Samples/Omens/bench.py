@@ -13,7 +13,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
-SOURCE = Path(os.environ.get("OMENS_SOURCE", "~/Documents/h00man.code/cpp-3d-styles/out/omens-aura/source")).expanduser()
+SOURCE = Path(os.environ.get("OMENS_SOURCE", "../cpp-3d-styles/out/omens-aura/source")).expanduser()
 GPU = Path(".build/release/omens-gpu")
 X264 = [
     "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
@@ -56,7 +56,8 @@ def verify(path, width, height, count):
     return {"videoFrames": len(pts), "audioSamples": samples, "audioHash": audio, "bytes": path.stat().st_size}
 
 
-def trial(backend, output, cpu, width, start, count, gpu=GPU):
+def trial(backend, output, out, width, start, count, gpu, score):
+    cpu = out / "omens-cpu"
     height = width * 9 // 16
     record = {"backend": backend, "stage": "export" if output else "render", "commands": []}
 
@@ -65,13 +66,13 @@ def trial(backend, output, cpu, width, start, count, gpu=GPU):
         record["commands"].append(shlex.join(args) + redirect)
         return args
 
-    with TemporaryDirectory(dir=cpu.parent) as folder:
+    with TemporaryDirectory(dir=out) as folder:
         tmp = Path(folder)
         audio, silent = tmp / "sound.raw", tmp / "silent.mp4"
         begin = perf_counter()
         if output:
             with audio.open("wb") as stream:
-                sp.run(command(cpu, "sound", redirect=" > " + shlex.quote(str(audio))), stdout=stream, check=True)
+                sp.run(command(*score, redirect=" > " + shlex.quote(str(audio))), stdout=stream, check=True)
         if backend == "cpu":
             chunk = (count + 5) // 6
             workers, files = [], []
@@ -139,15 +140,23 @@ def main():
     os.environ.pop("PLAIN", None)
     start, count = (0, 96) if args.full or args.benchmark_full else (68, 18)
     out = args.directory
+    if not args.baseline_gpu and not all((SOURCE / f).is_file() for f in ("omens.cpp", "render.sh")):
+        parser.error("Set OMENS_SOURCE to the original film directory containing omens.cpp and render.sh. "
+                     "For a standalone GPU export, run ./Samples/Omens/render.sh.")
     out.mkdir(parents=True)
-    cpu = out / "omens-cpu"
-    build = ["clang++", "-O3", "-std=c++20", str(SOURCE / "omens.cpp"), "-o", str(cpu)]
-    sp.run(build, check=True)
-    artifacts = [cpu, SOURCE / "render.sh", GPU, *resources]
+    artifacts = [GPU, *resources]
     if args.baseline_gpu:
         artifacts.append(args.baseline_gpu)
+        build = None
+        score = [GPU, "--sound"]
+    else:
+        cpu = out / "omens-cpu"
+        build = ["clang++", "-O3", "-std=c++20", str(SOURCE / "omens.cpp"), "-o", str(cpu)]
+        sp.run(build, check=True)
+        artifacts.extend([cpu, SOURCE / "render.sh"])
+        score = [cpu, "sound"]
     metadata = {
-        "invocation": shlex.join([sys.executable, *sys.argv]), "cpuBuild": shlex.join(build),
+        "invocation": shlex.join([sys.executable, *sys.argv]), "cpuBuild": shlex.join(build) if build else None,
         "system": platform.platform(), "cores": os.cpu_count(), "load": os.getloadavg(),
         "chip": sp.check_output(["sysctl", "-n", "machdep.cpu.brand_string"], text=True).strip(),
         "ffmpeg": sp.check_output(["ffmpeg", "-version"], text=True).splitlines()[0],
@@ -165,7 +174,7 @@ def main():
                 for backend in order:
                     path = out / f"{backend}-{label}.mp4" if stage == "export" else None
                     binary = args.baseline_gpu if backend == "baseline" else GPU
-                    row = trial(backend, path, cpu, args.width, start, count, binary)
+                    row = trial(backend, path, out, args.width, start, count, binary, score)
                     if backend != "cpu" and row["metal"]["triangles"] != count * 418484:
                         raise RuntimeError("Unexpected Omens scene triangle count")
                     row["trial"] = label

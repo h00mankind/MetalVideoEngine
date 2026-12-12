@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Render generated meshes with `TriangleRasterizer` and grade color textures
+  with `FilterGraph.encodeColor`. Run `./Samples/Omens/render.sh` to export
+  the [Omens Aura sample](Samples/Omens/README.md) with sound.
 - **`cubicBezier(x1,y1,x2,y2)` easing.** Keyframe and transition `ease`
   accept a CSS-style cubic bezier next to the five named curves. `x1`/`x2`
   clamp to 0..1; `y1`/`y2` may overshoot. An unknown `ease` string now logs
