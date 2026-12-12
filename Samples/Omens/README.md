@@ -89,7 +89,7 @@ bash "$OMENS_SOURCE/render.sh" "$PWD/.build/cpu-fallback.mp4"
 
 ## Read the measurements
 
-The benchmark uses frames 68 through 85 at 1920 by 1080. It excludes builds and warms up each combination of renderer and output. Five pairs follow with alternating order. Process wall time includes startup, scene generation, renderer setup and completion. Metal reports GPU execution and CPU scene preparation separately in `runs.jsonl`. The renderer prepares the three panels in parallel. It queues up to two frames. It waits for the oldest frame before it reuses mesh buffers or passes the image to the encoder. It drains the queue before it reports wall time. CPU and GPU times overlap.
+The benchmark uses frames 68 through 85 at 1920 by 1080. It excludes builds and warms up each combination of renderer and output. Six pairs follow. Each renderer runs first three times. Process wall time includes startup, scene generation, renderer setup and completion. Metal reports GPU execution and CPU scene preparation separately in `runs.jsonl`. The renderer prepares the three panels in parallel. It queues up to two frames. It waits for the oldest frame before it reuses mesh buffers or passes the image to the encoder. It drains the queue before it reports wall time. CPU and GPU times overlap.
 
 The CPU path uses the same six adjacent chunks as the original CPU script. Render-only discards RGB24 on the CPU and waits for the final texture on the GPU. Export includes score synthesis, encoding and muxing. The CPU path stages RGB files and uses libx264 CRF 15 fast. The GPU path passes Metal buffers to VideoEncoder for H.264 at 49.77 Mb/s at 1080p. FFmpeg copies that video and encodes the same AAC track at 224 kb/s. Each export is decoded outside the timer. Use the render-only result to compare rendering speed.
 
@@ -109,6 +109,6 @@ python3 -B Samples/Omens/bench.py .build/full --baseline-gpu .build/baseline/ome
 python3 -B Samples/Omens/verify.py .build/film --baseline-gpu .build/baseline/omens-gpu
 ```
 
-Run verification once per full export. It checks frame order on short exports and compares all 96 raw frames with the previous build when supplied. The raw comparison requires at least 50 dB PSNR per frame and at most 0.35 mean absolute error on the 8-bit scale.
+Each successful verification replaces the side-by-side movie. Verification checks frame order on short exports and compares all 96 raw frames with the previous build when supplied. The raw comparison requires at least 50 dB PSNR per frame and at most 0.35 mean absolute error on the 8-bit scale.
 
 The Metal comparison adds a render loop measurement. This is render-only wall time inside the executable after renderer setup. It includes the final GPU wait. The process measurement also includes launch and setup. Both exports use the same encoder and sound settings.

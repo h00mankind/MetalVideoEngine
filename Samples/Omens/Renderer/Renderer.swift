@@ -48,8 +48,9 @@ final class Renderer {
             return try String(contentsOf: url, encoding: .utf8)
         }.joined(separator: "\n")
         let options = MTLCompileOptions()
+        #if compiler(>=6.0)
         if #available(macOS 15, *) { options.mathMode = .fast }
-        else { options.fastMathEnabled = true }
+        #endif
         let library = try ctx.device.makeLibrary(source: source, options: options)
         func pipeline(_ name: String) throws -> MTLComputePipelineState {
             guard let fn = library.makeFunction(name: name) else { throw MVEError.missingFunction(name) }

@@ -167,7 +167,7 @@ def main():
     runs = []
     audio_hash = None
     with (out / "runs.jsonl").open("w") as log:
-        for i in ([0] if args.full else range(6)):
+        for i in ([0] if args.full else range(7)):
             label = "full" if args.full else str(i) if i else "warmup"
             for stage in (["export"] if args.full else ["render", "export"]):
                 order = ("gpu", baseline) if i and i % 2 == 0 else (baseline, "gpu")

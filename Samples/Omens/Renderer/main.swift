@@ -33,8 +33,11 @@ func run() throws {
           let start = Int(args[2]), (0..<96).contains(start),
           let count = Int(args[3]), count > 0, count <= 96 - start,
           args[4] == "-" || (args[4] == "--probe" && count == 1) ||
-          (args[4].hasSuffix(".mp4") && !FileManager.default.fileExists(atPath: args[4])) else {
+          args[4].hasSuffix(".mp4") else {
         throw MVEError.writerFailed(usage)
+    }
+    if args[4].hasSuffix(".mp4"), FileManager.default.fileExists(atPath: args[4]) {
+        throw MVEError.writerFailed("Output already exists: \(args[4])")
     }
     let begin = CACurrentMediaTime()
     let height = width * 9 / 16

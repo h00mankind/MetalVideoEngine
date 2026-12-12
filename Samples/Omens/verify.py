@@ -127,10 +127,14 @@ def main():
             or metrics["ssim"]["min"] < 0.90 or metrics["psnr"]["min"] < 30
             or agreement.mean() < 0.90 or agreement.mean() < shifted.mean() + 0.2):
         raise RuntimeError("Image or motion differs from the reference")
-    sp.run(["ffmpeg", "-v", "error", "-xerror", "-n", "-i", args.original, "-i", gpu,
-            "-filter_complex", "[0:v][1:v]hstack=inputs=2,scale=1920:540[out]",
-            "-map", "[out]", "-map", "1:a", "-c:v", "libx264", "-preset", "fast", "-crf", "14",
-            "-c:a", "copy", folder / "cpu-left-gpu-right.mp4"], check=True)
+    comparison = folder / "cpu-left-gpu-right.mp4"
+    with TemporaryDirectory(dir=folder) as tmp:
+        movie = Path(tmp) / comparison.name
+        sp.run(["ffmpeg", "-v", "error", "-xerror", "-i", args.original, "-i", gpu,
+                "-filter_complex", "[0:v][1:v]hstack=inputs=2,scale=1920:540[out]",
+                "-map", "[out]", "-map", "1:a", "-c:v", "libx264", "-preset", "fast", "-crf", "14",
+                "-c:a", "copy", movie], check=True)
+        movie.replace(comparison)
 
 
 if __name__ == "__main__":

@@ -63,8 +63,9 @@ public final class TriangleRasterizer {
         depth = try attachment(.depth32Float, width, height)
         shadow = try attachment(.depth32Float, shadowSize, shadowSize)
         let options = MTLCompileOptions()
+        #if compiler(>=6.0)
         if #available(macOS 15, *) { options.mathMode = .fast }
-        else { options.fastMathEnabled = true }
+        #endif
         let library = try ctx.device.makeLibrary(source: Self.source, options: options)
         let descriptor = MTLRenderPipelineDescriptor()
         descriptor.vertexFunction = library.makeFunction(name: "projectShadow")
